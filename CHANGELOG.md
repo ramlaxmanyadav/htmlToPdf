@@ -5,6 +5,26 @@ All notable changes to this project are documented here. Format loosely follows
 
 ## [4.0.1] - 2027-01-01
 
+- **Fixed: `pdf_options[:print_options]` raised `NoMethodError` when set via real request
+  params** (`undefined method 'each_with_object' for an instance of ActionController::Parameters`)
+  — every unit spec built `pdf_options` as a plain Ruby Hash, so this went uncaught until tried
+  against a real controller with `pdf_options: { print_options: { format: "A4" } }` passed through
+  a `link_to`/query string, exactly as the README documents. `ActionController::Parameters` doesn't
+  mix in `Enumerable`, by design, so `PrintOptions.resolve_source` now normalizes it to a plain
+  Hash (`to_unsafe_h`) before iterating — see `docs/security.md` below for why that's safe here.
+  Covered by a new unit spec (an actual `ActionController::Parameters`, not a Hash) and a new
+  request-spec hitting a real controller the same way the bug was found.
+- **Security: request-supplied `print_options` is now restricted to a fixed key whitelist**
+  (`PrintOptions::REQUEST_ALLOWED_KEYS`) — an unrecognized key is dropped rather than forwarded.
+  Ferrum's `Page#pdf` applies no whitelist of its own; it merges every kwarg it's given straight
+  into the `Page.printToPDF` CDP command, so prior to this a caller could, in principle, name an
+  arbitrary CDP parameter via `print_options` (this was unreachable in 4.0.0 because the bug above
+  made any request-supplied `print_options` crash first — fixing that bug made this gap reachable
+  again, so it's closed in the same release). `config.default_options` is unaffected — same trust
+  boundary the `header_template`/`footer_template` exception already draws: app-authored Ruby, not
+  request input. Verified against a real controller with `header_template`/arbitrary-CDP-key
+  payloads in the query string — confirmed `HtmlToPdf::PrintOptions.build` forwards only the
+  documented keys.
 - **Security: patched a batch of transitive dependency CVEs** flagged by `bundler-audit`, none of
   which are in code this gem's own runtime path touches directly — all pulled in through the
   `rails`/`rspec-rails`/`combustion` dev-dependency chain used to build and test the gem itself.

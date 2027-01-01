@@ -25,6 +25,14 @@ forwarded `wkhtmltopdf_options` as literal CLI flags to a subprocess — any key
 became an actual argv entry to a binary. `print_options` is a fixed hash of typed values sent over
 the Chrome DevTools Protocol; there's no argv for a caller to inject into.
 
+Ferrum itself applies no whitelist on the keys it forwards to `Page.printToPDF` — whatever survives
+into the options hash goes straight over CDP. So this gem enforces the "fixed, narrow set" itself:
+a key in request-supplied `print_options` that isn't one of the documented options above (or
+`header_template`/`footer_template`, handled separately below) is silently dropped rather than
+forwarded — it can't be used to name an arbitrary CDP `Page.printToPDF` parameter. This doesn't
+apply to `config.default_options`, which is app-authored Ruby, not request input — same trust
+boundary as the `header_template`/`footer_template` exception below.
+
 ## The one exception: header_template / footer_template
 
 These two are raw HTML — Chrome renders them as-is inside the printed header/footer. Unlike every

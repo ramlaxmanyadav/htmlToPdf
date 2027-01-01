@@ -8,9 +8,11 @@ module HtmlToPdf
   # Chrome's print options are a fixed, narrow set of layout flags (margins,
   # paper size, scale, etc.) rather than arbitrary CLI arguments, so this
   # can't be used to inject arbitrary binary flags even when pdf_options
-  # comes from params. header_template/footer_template are the one exception
-  # — see TEMPLATE_KEYS below — and are filtered out of request-supplied
-  # options unless explicitly allowed.
+  # comes from params — request-supplied keys are restricted to
+  # REQUEST_ALLOWED_KEYS below, so a caller can't name an arbitrary CDP
+  # Page.printToPDF parameter. header_template/footer_template are the one
+  # exception within that allowed set — see TEMPLATE_KEYS below — and are
+  # filtered out of request-supplied options unless explicitly allowed.
   module PrintOptions
     SIZE_KEYS = %i[paper_width paper_height margin_top margin_bottom margin_left margin_right].freeze
 
@@ -36,6 +38,21 @@ module HtmlToPdf
     # Configuration#allow_request_templates.
     TEMPLATE_KEYS = %i[header_template footer_template].freeze
 
+    # Every key a *request*-supplied print_options is allowed to set.
+    # Ferrum::Page#pdf itself applies no whitelist of its own — it merges
+    # **opts straight into the Page.printToPDF CDP command (see
+    # Ferrum::Page::Screenshot#pdf_options) — so without this, any key a
+    # caller names in print_options (after surviving underscore_keys) would
+    # be forwarded verbatim as a CDP parameter name to Chrome. Unrecognized
+    # keys are dropped rather than raising, so an unknown/legacy key just
+    # has no effect instead of erroring the whole render. config.default_
+    # options is exempt (same trust boundary as the header/footer_template
+    # exception below): it's app-authored Ruby, not request input.
+    REQUEST_ALLOWED_KEYS = (SIZE_KEYS + TEMPLATE_KEYS + %i[
+      landscape scale print_background display_header_footer page_ranges
+      prefer_css_page_size javascript_delay
+    ]).freeze
+
     module_function
 
     # Returns [cdp_options, javascript_delay_in_ms]. javascript_delay isn't a
@@ -53,6 +70,7 @@ module HtmlToPdf
       defaults = resolve_source(HtmlToPdf.configuration.default_options)
       request_options = resolve_source(pdf_options[:print_options] || {})
       strip_request_templates!(request_options)
+      reject_unrecognized_keys!(request_options)
       apply_padding!(request_options, pdf_options[:padding])
 
       options = defaults.merge(request_options)
@@ -62,9 +80,17 @@ module HtmlToPdf
     end
 
     def resolve_source(hash)
-      options = underscore_keys(hash)
+      options = underscore_keys(to_plain_hash(hash))
       apply_format!(options)
       options
+    end
+
+    # print_options arrives as a plain Hash from config.default_options /
+    # generate_later, but as an ActionController::Parameters (which doesn't
+    # mix in Enumerable, so #each_with_object below would raise
+    # NoMethodError) when it comes from a request's query/form params.
+    def to_plain_hash(hash)
+      hash.respond_to?(:to_unsafe_h) ? hash.to_unsafe_h : hash
     end
 
     def underscore_keys(hash)
@@ -75,6 +101,10 @@ module HtmlToPdf
       return if HtmlToPdf.configuration.allow_request_templates
 
       TEMPLATE_KEYS.each { |key| request_options.delete(key) }
+    end
+
+    def reject_unrecognized_keys!(request_options)
+      request_options.select! { |key, _| REQUEST_ALLOWED_KEYS.include?(key) }
     end
 
     def clamp_javascript_delay(value)

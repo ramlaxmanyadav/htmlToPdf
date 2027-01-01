@@ -139,8 +139,25 @@ RSpec.describe HtmlToPdf::PrintOptions do
       options, = build(print_options: { orientation: "Landscape", page_size: "A4" })
 
       expect(options[:landscape]).to be_nil
-      expect(options[:orientation]).to eq("Landscape")
+      expect(options[:orientation]).to be_nil
       expect(options[:paper_width]).to be_nil
+    end
+  end
+
+  describe "unrecognized keys" do
+    it "drops a key from request-supplied print_options that Ferrum/CDP doesn't recognize" do
+      options, = build(print_options: { format: "A4", evil_cdp_flag: "anything" })
+
+      expect(options).not_to have_key(:evil_cdp_flag)
+      expect(options[:paper_width]).to eq(8.27)
+    end
+
+    it "still honors an arbitrary key from config.default_options, which is trusted app code" do
+      HtmlToPdf.configure { |c| c.default_options = { transfer_mode: "ReturnAsBase64" } }
+
+      options, = build({})
+
+      expect(options[:transfer_mode]).to eq("ReturnAsBase64")
     end
   end
 
@@ -148,6 +165,24 @@ RSpec.describe HtmlToPdf::PrintOptions do
     it "accepts dasherized keys the same as underscored ones" do
       options, = build(print_options: { "margin-top" => "10mm" })
 
+      expect(options[:margin_top]).to be_within(0.0001).of(10 / 25.4)
+    end
+  end
+
+  describe "request-supplied params" do
+    # pdf_options comes straight from request params in the synchronous
+    # path, so print_options arrives wrapped in ActionController::Parameters
+    # rather than a plain Hash. Parameters doesn't mix in Enumerable, so
+    # anything that assumed a Hash (e.g. #each_with_object) raised
+    # NoMethodError here even though the equivalent plain-Hash call worked.
+    it "accepts print_options as ActionController::Parameters, not just a Hash" do
+      pdf_options = ActionController::Parameters.new(
+        print_options: { format: "A4", margin_top: "10mm" }
+      )
+
+      options, = build(pdf_options)
+
+      expect(options[:paper_width]).to eq(8.27)
       expect(options[:margin_top]).to be_within(0.0001).of(10 / 25.4)
     end
   end

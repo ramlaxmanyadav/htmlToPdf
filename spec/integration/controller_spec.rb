@@ -56,6 +56,16 @@ RSpec.describe "HtmlToPdf controller integration", type: :request do
     expect(extract_text(response.body)).to include("PDF LAYOUT")
   end
 
+  it "honors print_options nested under pdf_options in real request params" do
+    # Caught by hand against a real app: here pdf_options[:print_options] is
+    # an ActionController::Parameters, not a Hash, unlike every unit spec
+    # above that builds pdf_options directly as a plain Hash.
+    get "/widgets/5", params: { format: :pdf, pdf_options: { print_options: { format: "A4" } } }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq("application/pdf")
+  end
+
   it "still runs rescue_from for an exception raised inside the action" do
     get "/booms/1", params: { format: :pdf }
 
