@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.0.1] - 2027-01-01
+
+- **Security: patched a batch of transitive dependency CVEs** flagged by `bundler-audit`, none of
+  which are in code this gem's own runtime path touches directly — all pulled in through the
+  `rails`/`rspec-rails`/`combustion` dev-dependency chain used to build and test the gem itself.
+  Notably `nokogiri` 1.19.7 → 1.20.0 (unbounded entity expansion / excessive memory use on
+  HTML5/SAX parsing), `websocket-driver` 0.8.2 → 0.9.2 and `websocket-extensions` 0.1.5 → 0.3.0
+  (several memory-exhaustion/DoS CVEs, one critical), `crass` 1.0.8 → 1.0.10 (CSS-sanitizer-bypass
+  via token serialization), `rdoc` 8.1.0 → 8.2.0 (path traversal / cross-origin read in the `ri`
+  preview server), and `action_text-trix` 2.1.19 → 2.1.21 (stored XSS / CSS injection in
+  serialization). Also bumped `ferrum` 0.18.0 → 0.22.0, `combustion` 1.5.0 → 1.7.0, and the rest of
+  the dev-dependency graph to their latest resolvable versions. `bundle exec bundler-audit check`
+  is clean against the updated lockfile. `rack` was already at 3.2.9 with no outstanding advisory,
+  so it did not need to move.
+
 ## [4.0.0] - 2026-11-24
 
 The headline change: PDFs no longer have to be generated inline, in the request that asked for
